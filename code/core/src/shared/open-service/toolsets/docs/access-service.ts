@@ -136,14 +136,28 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     detail: DocgenDetail
   ): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
-    const [docgenPayload, storyDocsPayload] = await Promise.all([
-      loadOptionalComponentPayload(
-        getDocgen().queries.docgen.loaded(detail === 'basic' ? { id, detail } : { id })
-      ),
+    const docgenQuery = getDocgen().queries.docgen;
+    const loadStoryDocs = () =>
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
-      ),
-    ]);
+      );
+    // Some renderers build story docs from full docgen, so at basic detail the story docs come first
+    // and a payload they stored is read instead of extracted again.
+    const loadAtBasicDetail = async () => {
+      const storyDocs = await loadStoryDocs();
+      const stored = docgenQuery.get({ id, detail: 'basic' });
+      return [
+        stored ?? (await loadOptionalComponentPayload(docgenQuery.loaded({ id, detail: 'basic' }))),
+        storyDocs,
+      ] as const;
+    };
+    const [docgenPayload, storyDocsPayload] =
+      detail === 'basic'
+        ? await loadAtBasicDetail()
+        : await Promise.all([
+            loadOptionalComponentPayload(docgenQuery.loaded({ id })),
+            loadStoryDocs(),
+          ]);
 
     const mdxPayload =
       detail === 'full' && attachedDocIds.length > 0 && mdx

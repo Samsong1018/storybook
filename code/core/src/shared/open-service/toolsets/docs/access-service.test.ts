@@ -125,7 +125,7 @@ const services: Record<string, unknown> = {
     },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
-      docgen: { loaded: docgen },
+      docgen: { loaded: docgen, get: () => undefined },
     },
   },
   'core/story-docs': { queries: { storyDocs: { loaded: storyDocs } } },
@@ -514,11 +514,72 @@ describe('a story, read from the registered services', () => {
     await docs.methods.show.handler({ id: 'button' }, ctx);
     const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual([
-      'basic',
-      'full',
-      'basic',
-    ]);
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'full']);
     expect(after.markdown).toBe(before.markdown);
+  });
+});
+
+// Web Components, Vue and Angular build story snippets from full docgen.
+describe('a story whose story docs need full docgen, read from the registered services', () => {
+  const primary = { id: 'button--primary', name: 'Primary', snippet: '<my-button></my-button>' };
+  const index: StoryIndex = {
+    v: 5,
+    entries: {
+      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
+    },
+  };
+  const ctx: ToolsetCtx = { transport: 'cli', getService: () => ({}) as never };
+
+  afterEach(() => clearRegistry());
+
+  const setup = () => {
+    const getIndex = async () => index;
+    // Full detail takes longer, so a basic run started alongside it finishes first.
+    const docgenProvider = vi.fn(async ({ detail }: { detail?: DocgenDetail }) => {
+      await new Promise((resolve) => setTimeout(resolve, detail === 'basic' ? 0 : 10));
+      return {
+        id: 'button',
+        name: 'Button',
+        path: './button.ts',
+        jsDocTags: {},
+        ...(detail === 'basic' ? {} : { apiDescription: '## Props' }),
+      };
+    });
+    registerDocgenService({ getIndex, docgenProvider });
+    registerStoryDocsService({
+      getIndex,
+      storyDocsProvider: async () => {
+        await getRegisteredService('core/docgen', { internal: true }).queries.docgen.loaded({
+          id: 'button',
+        });
+        return {
+          id: 'button',
+          name: 'Button',
+          path: './button.stories.ts',
+          stories: { [primary.id]: primary },
+        };
+      },
+    });
+    const docs = createDocsToolset({
+      docsAccess: createLocalDocsAccess({ getManifests: async () => ({}) }),
+    });
+    return { docs, docgenProvider };
+  };
+
+  it('extracts docgen once, as the story docs ask for it', async () => {
+    const { docs, docgenProvider } = setup();
+
+    await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['full']);
+  });
+
+  it('gives the same data on every call', async () => {
+    const { docs } = setup();
+
+    const first = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+    const second = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(second.data).toEqual(first.data);
   });
 });
