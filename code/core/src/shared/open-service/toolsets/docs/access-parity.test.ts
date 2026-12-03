@@ -225,10 +225,12 @@ describe('docs tools render the same text in both docgen modes', () => {
   it.each([{ componentId: 'button', storyName: 'Primary' }, { storyId: 'button--primary' }])(
     'showStory %o',
     async (input) => {
-      const render = async (toolset: ReturnType<typeof createDocsToolset>) =>
-        (await toolset.methods.showStory.handler(input, ctx)).markdown;
+      const show = (toolset: ReturnType<typeof createDocsToolset>) =>
+        toolset.methods.showStory.handler(input, ctx);
+      const [dev, built] = await Promise.all([show(serviceToolset()), show(manifestToolset())]);
 
-      expect(await render(serviceToolset())).toBe(await render(manifestToolset()));
+      expect(dev.markdown).toBe(built.markdown);
+      expect(dev.data).toEqual(built.data);
     }
   );
 

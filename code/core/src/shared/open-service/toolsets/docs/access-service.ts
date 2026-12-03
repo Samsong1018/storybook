@@ -76,6 +76,11 @@ async function loadOptionalComponentPayload<T>(
   }
 }
 
+/** A component's name without docgen: the last segment of its title. */
+function nameFromTitle(title: string): string {
+  return title.split('/').at(-1)!.replace(/\s+/g, '');
+}
+
 export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions): DocsAccess {
   const getDocgen = () => getService<DocgenService>('core/docgen', { internal: true });
   const getStoryDocs = () => getService<StoryDocsService>('core/story-docs', { internal: true });
@@ -185,10 +190,7 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     async listNames() {
       const manifestIndex = await getManifestIndex();
       return [
-        ...manifestIndex.components.map(({ id, title }) => ({
-          id,
-          name: title.split('/').at(-1)!.replace(/\s+/g, ''),
-        })),
+        ...manifestIndex.components.map(({ id, title }) => ({ id, name: nameFromTitle(title) })),
         ...manifestIndex.docs.map(({ id, title }) => ({ id, name: title })),
       ];
     },
@@ -203,11 +205,11 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       return component ? resolveComponent(component) : undefined;
     },
 
-    // The story docs carry the component's name and import, so a story lookup runs no docgen
-    // extraction of its own while they exist. The renderers whose snippets need docgen load it
-    // inside the story docs.
+    // A story lookup runs no docgen extraction of its own: the stories come from the index, their
+    // snippets and the component's name and import from the story docs, which load docgen only for
+    // the renderers whose snippets need it. A story without story docs has no snippet.
     async resolveStories(id) {
-      const manifestIndex = await getManifestIndex();
+      const manifestIndex = await getManifestIndex({ withStoryIds: true });
       const component = manifestIndex.components.find((entry) => entry.id === id);
       if (!component) {
         return undefined;
@@ -215,15 +217,14 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       const storyDocs = await loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       );
-      // Without story docs the stories are unknown here, so the component is resolved in full.
-      if (!storyDocs) {
-        return resolveComponent(component);
-      }
       const core: CoreDocgenComponent = {
         id,
-        name: storyDocs.name,
-        stories: storyDocs.stories,
-        ...(storyDocs.import ? { import: storyDocs.import } : {}),
+        name: storyDocs?.name ?? nameFromTitle(component.title),
+        stories: (component.stories ?? []).map((story) => ({
+          ...story,
+          ...storyDocs?.stories[story.id],
+        })),
+        ...(storyDocs?.import ? { import: storyDocs.import } : {}),
       };
       return { kind: 'component', component: adaptCoreComponent(core) };
     },

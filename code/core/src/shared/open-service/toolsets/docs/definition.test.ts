@@ -311,7 +311,11 @@ describe('docs.showStory', () => {
     const outcome = await toolset.methods.showStory.handler({ storyId: 'button--primary' }, mcpCtx);
 
     expect(outcome.ok).toBe(true);
-    expect(outcome.data.entry?.kind).toBe('component');
+    expect(outcome.data).toEqual({
+      storyId: 'button--primary',
+      component: { id: 'button', name: 'Button', import: "import { Button } from './Button'" },
+      story: { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+    });
 
     const byName = await toolset.methods.showStory.handler(
       { componentId: 'button', storyName: 'Primary' },
@@ -337,6 +341,11 @@ describe('docs.showStory', () => {
     expect(outcome.markdown).toBe(
       'Story not found: "button--nope" for component "button". Available stories: Primary (button--primary)'
     );
+    expect(outcome.data).toEqual({
+      storyId: 'button--nope',
+      component: { id: 'button', name: 'Button', import: "import { Button } from './Button'" },
+      availableStories: [{ id: 'button--primary', name: 'Primary' }],
+    });
   });
 
   it('answers a story id with an unknown component prefix per transport', async () => {
@@ -354,6 +363,19 @@ describe('docs.showStory', () => {
     expect(cliOutcome.markdown).toContain(
       'Use the npx storybook tools docs list tool with `withStoryIds: true`'
     );
+  });
+
+  it('returns no entry for a standalone docs id, which has no stories', async () => {
+    const outcome = await toolset.methods.showStory.handler(
+      { componentId: 'guide--docs', storyName: 'Docs' },
+      mcpCtx
+    );
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.markdown).toBe(
+      'Component not found: "guide--docs". Use the docs-list tool to see available components.'
+    );
+    expect(outcome.data).toEqual({ componentId: 'guide--docs', storyName: 'Docs' });
   });
 
   it('treats a story id without a separator as a story lookup, not a component lookup', async () => {

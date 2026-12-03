@@ -16,7 +16,7 @@ import {
   formatStoryDocumentation,
   MAX_STORIES_TO_SHOW,
 } from './manifest-formatter/markdown.ts';
-import type { AllManifests } from './manifest-formatter/manifest-types.ts';
+import type { AllManifests, Story } from './manifest-formatter/manifest-types.ts';
 import { listSources, type DocsSource } from './multi-source.ts';
 import { RequiresOwnMcpError, type SourceListing } from './sources.ts';
 import { suggestEntries, type DocsListedEntry } from './suggest.ts';
@@ -78,11 +78,19 @@ export type DocsShowOutput = {
   notice?: string;
 };
 
+/** The component a story belongs to, as `showStory` prints it. */
+export type DocsStoryComponent = { id: string; name: string; import?: string };
+
 export type DocsShowStoryOutput = {
   componentId?: string;
   storyName?: string;
   storyId?: string;
-  entry?: ResolvedDocsEntry;
+  /** The component the story was looked up in. */
+  component?: DocsStoryComponent;
+  /** The story that was asked for, without a snippet when none could be built. */
+  story?: Pick<Story, 'id' | 'name' | 'description' | 'snippet'>;
+  /** The component's stories, when the one asked for is not among them. */
+  availableStories?: Pick<Story, 'id' | 'name'>[];
   storybookId?: string;
   /** The source the component came from, set only when that is not the one that was asked. */
   resolvedStorybookId?: string;
@@ -127,17 +135,18 @@ function resolveShow({ entry, sourceError, notice }: DocsShowOutput): ShowResolu
   return { kind: 'found', entry };
 }
 
-type ComponentEntry = Extract<ResolvedDocsEntry, { kind: 'component' }>;
-type ComponentStory = NonNullable<ComponentEntry['component']['stories']>[number];
-
 /** The `showStory` counterpart of {@link ShowResolution}. */
 type ShowStoryResolution =
   | { kind: 'input-invalid' }
   | { kind: 'source-error'; message: string }
   | { kind: 'notice'; message: string }
   | { kind: 'component-missing' }
-  | { kind: 'story-missing'; component: ComponentEntry['component'] }
-  | { kind: 'found'; component: ComponentEntry['component']; story: ComponentStory };
+  | { kind: 'story-missing'; component: DocsStoryComponent }
+  | {
+      kind: 'found';
+      component: DocsStoryComponent;
+      story: NonNullable<DocsShowStoryOutput['story']>;
+    };
 
 /** Whether a `showStory` input names a story at all: a story id, or a complete name pair. */
 function isShowStorySelector({ storyId, componentId, storyName }: DocsShowStoryOutput): boolean {
@@ -154,8 +163,37 @@ function componentIdOfStoryId(storyId: string): string {
   return separator === -1 ? storyId : storyId.slice(0, separator);
 }
 
+/** The asked story of a component entry, or the stories it has instead. */
+function selectStory(
+  entry: ResolvedDocsEntry | undefined,
+  { storyId, storyName }: DocsShowStoryOutput
+): Pick<DocsShowStoryOutput, 'component' | 'story' | 'availableStories'> {
+  if (entry?.kind !== 'component') {
+    return {};
+  }
+  const { id, name, import: importStatement, stories = [] } = entry.component;
+  const component = { id, name, ...(importStatement ? { import: importStatement } : {}) };
+  const story =
+    storyId !== undefined
+      ? stories.find((candidate) => candidate.id === storyId)
+      : stories.find((candidate) => candidate.name === storyName);
+  if (!story) {
+    return { component, availableStories: stories.map(({ id, name }) => ({ id, name })) };
+  }
+  const { description, snippet } = story;
+  return {
+    component,
+    story: {
+      id: story.id,
+      name: story.name,
+      ...(description ? { description } : {}),
+      ...(snippet ? { snippet } : {}),
+    },
+  };
+}
+
 function resolveShowStory(data: DocsShowStoryOutput): ShowStoryResolution {
-  const { entry, storyId, storyName, sourceError, notice } = data;
+  const { component, story, sourceError, notice } = data;
   if (!isShowStorySelector(data)) {
     return { kind: 'input-invalid' };
   }
@@ -165,14 +203,9 @@ function resolveShowStory(data: DocsShowStoryOutput): ShowStoryResolution {
   if (notice !== undefined) {
     return { kind: 'notice', message: notice };
   }
-  if (entry === undefined || entry.kind !== 'component') {
+  if (component === undefined) {
     return { kind: 'component-missing' };
   }
-  const { component } = entry;
-  const story =
-    storyId !== undefined
-      ? component.stories?.find((candidate) => candidate.id === storyId)
-      : component.stories?.find((candidate) => candidate.name === storyName);
   return story ? { kind: 'found', component, story } : { kind: 'story-missing', component };
 }
 
@@ -288,7 +321,7 @@ function renderShow(data: DocsShowOutput, ctx: ToolsetCtx): string {
 }
 
 /** The stories a miss can be corrected to, with ids where the manifest carries them. */
-function formatAvailableStories(stories: ComponentEntry['component']['stories']): string {
+function formatAvailableStories(stories: DocsShowStoryOutput['availableStories']): string {
   const listed = stories
     ?.map((story) => (story.id ? `${story.name} (${story.id})` : story.name))
     .join(', ');
@@ -312,13 +345,17 @@ function renderShowStory(
         ? `Story not found: "${data.storyId}". Use the ${getToolName(ctx)(DOCS_METHOD_REFS.list)} tool with \`withStoryIds: true\` to see available stories and their ids.`
         : `Component not found: "${data.componentId}". Use the ${getToolName(ctx)(DOCS_METHOD_REFS.list)} tool to see available components.`;
     case 'story-missing': {
-      const availableStories = formatAvailableStories(resolution.component.stories);
+      const availableStories = formatAvailableStories(data.availableStories);
       return data.storyId !== undefined
         ? `Story not found: "${data.storyId}" for component "${resolution.component.id}". Available stories: ${availableStories}`
         : `Story "${data.storyName}" not found for component "${data.componentId}". Available stories: ${availableStories}`;
     }
     case 'found': {
-      const documentation = formatStoryDocumentation(resolution.component, resolution.story.name);
+      const { component, story } = resolution;
+      const documentation = formatStoryDocumentation(
+        { ...component, stories: [story] },
+        story.name
+      );
       return data.resolvedStorybookId
         ? `${formatResolvedElsewhere(resolution.component.id, data, ctx)}\n\n${documentation}`
         : documentation;
@@ -629,22 +666,28 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
                 : undefined;
 
           const selected = resolveId !== undefined ? access(storybookId, ctx) : {};
-          let data: DocsShowStoryOutput =
-            selected.access && resolveId !== undefined
-              ? {
-                  ...request,
-                  ...(await resolveFromSource(selected.access, resolveId, resolveStoryEntry)),
-                }
-              : { ...request, sourceError: selected.sourceError };
+          let data: DocsShowStoryOutput = { ...request, sourceError: selected.sourceError };
+          if (selected.access && resolveId !== undefined) {
+            const { entry, ...notice } = await resolveFromSource(
+              selected.access,
+              resolveId,
+              resolveStoryEntry
+            );
+            data = { ...request, ...notice, ...selectStory(entry, request) };
+          }
           if (
             multiSource &&
             resolveId !== undefined &&
             resolveShowStory(data).kind === 'component-missing'
           ) {
-            data = {
-              ...data,
-              ...(await resolveInOtherSource(resolveId, storybookId, resolveStoryEntry)),
-            };
+            const elsewhere = await resolveInOtherSource(resolveId, storybookId, resolveStoryEntry);
+            if (elsewhere) {
+              data = {
+                ...data,
+                resolvedStorybookId: elsewhere.resolvedStorybookId,
+                ...selectStory(elsewhere.entry, request),
+              };
+            }
           }
 
           const resolution = resolveShowStory(data);
