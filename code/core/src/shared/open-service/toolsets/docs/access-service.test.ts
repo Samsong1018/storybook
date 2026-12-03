@@ -549,6 +549,8 @@ describe('a story whose story docs need full docgen, read from the registered se
     registerStoryDocsService({
       getIndex,
       storyDocsProvider: async () => {
+        // Reaches docgen after a basic run started alongside would have finished.
+        await new Promise((resolve) => setTimeout(resolve, 5));
         await getRegisteredService('core/docgen', { internal: true }).queries.docgen.loaded({
           id: 'button',
         });

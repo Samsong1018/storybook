@@ -141,13 +141,17 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       );
-    // Some renderers build story docs from full docgen, so at basic detail the story docs come first
-    // and a payload they stored is read instead of extracted again.
+    // Web Components, Vue and Angular build story docs from full docgen, which a running basic
+    // extraction does not cover. So at basic detail the story docs come first, and the full payload
+    // they just loaded is read instead of extracted again. Anything else is loaded, so a failed or
+    // refreshing payload is extracted again as before.
     const loadAtBasicDetail = async () => {
       const storyDocs = await loadStoryDocs();
-      const stored = docgenQuery.get({ id, detail: 'basic' });
+      const stored = docgenQuery.get({ id });
       return [
-        stored ?? (await loadOptionalComponentPayload(docgenQuery.loaded({ id, detail: 'basic' }))),
+        stored && !stored.error
+          ? stored
+          : await loadOptionalComponentPayload(docgenQuery.loaded({ id, detail: 'basic' })),
         storyDocs,
       ] as const;
     };
