@@ -547,7 +547,7 @@ describe('show-story, read from the registered services', () => {
     }
   );
 
-  it('answers with the story when the story docs could not load docgen', async () => {
+  it('answers with the story when Vue 3 or Angular story docs could not load docgen', async () => {
     const { show } = setup({ storyDocsNeedDocgen: true });
     file.docgen = 'throws';
 

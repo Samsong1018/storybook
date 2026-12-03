@@ -203,8 +203,8 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       return component ? resolveComponent(component) : undefined;
     },
 
-    // The story docs carry the component's name and import, so a story lookup asks the docgen
-    // service nothing. The renderers whose snippets need docgen load it inside the story docs.
+    // The story docs carry the component's name and import, so a story lookup runs no docgen
+    // extraction of its own. The renderers whose snippets need docgen load it inside the story docs.
     async resolveStories(id) {
       const manifestIndex = await getManifestIndex();
       if (!manifestIndex.components.some((entry) => entry.id === id)) {

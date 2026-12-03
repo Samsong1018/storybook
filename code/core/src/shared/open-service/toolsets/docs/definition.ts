@@ -361,11 +361,14 @@ async function readEntries({
   }
 }
 
+type Lookup = (access: DocsAccess, id: string) => Promise<ResolvedDocsEntry | undefined>;
+const resolveEntry: Lookup = (access, id) => access.resolve(id);
+
 // A source that needs its own MCP is an answer to route the agent, not a failed lookup.
 async function resolveFromSource(
   access: DocsAccess,
   id: string,
-  lookup: typeof resolveStories = (source, entryId) => source.resolve(entryId)
+  lookup: Lookup = resolveEntry
 ): Promise<Pick<DocsShowOutput, 'entry' | 'notice'>> {
   try {
     return { entry: await lookup(access, id) };
@@ -477,7 +480,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
   const resolveInOtherSource = async (
     id: string,
     requestedStorybookId: string | undefined,
-    lookup: typeof resolveStories = (access, entryId) => access.resolve(entryId)
+    lookup: Lookup = resolveEntry
   ): Promise<Pick<DocsShowOutput, 'entry' | 'resolvedStorybookId'> | undefined> => {
     const others = sourceAccesses.filter((source) => source.storybookId !== requestedStorybookId);
     const lookups = await Promise.all(
