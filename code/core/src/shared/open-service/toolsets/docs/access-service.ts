@@ -207,17 +207,22 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     // extraction of its own. The renderers whose snippets need docgen load it inside the story docs.
     async resolveStories(id) {
       const manifestIndex = await getManifestIndex();
-      if (!manifestIndex.components.some((entry) => entry.id === id)) {
+      const component = manifestIndex.components.find((entry) => entry.id === id);
+      if (!component) {
         return undefined;
       }
       const storyDocs = await loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
       );
+      // Without story docs the stories are unknown here, so the component is resolved in full.
+      if (!storyDocs) {
+        return resolveComponent(component);
+      }
       const core: CoreDocgenComponent = {
         id,
-        name: storyDocs?.name ?? id,
-        ...(storyDocs?.stories ? { stories: storyDocs.stories } : {}),
-        ...(storyDocs?.import ? { import: storyDocs.import } : {}),
+        name: storyDocs.name,
+        stories: storyDocs.stories,
+        ...(storyDocs.import ? { import: storyDocs.import } : {}),
       };
       return { kind: 'component', component: adaptCoreComponent(core) };
     },

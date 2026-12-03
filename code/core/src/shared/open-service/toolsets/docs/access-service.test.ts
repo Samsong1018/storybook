@@ -483,7 +483,14 @@ describe('show-story, read from the registered services', () => {
 
   afterEach(() => clearRegistry());
 
-  const setup = ({ storyDocsNeedDocgen }: { storyDocsNeedDocgen: boolean }) => {
+  const setup = ({
+    storyDocsNeedDocgen,
+    noStoryDocsWithoutDocgen = false,
+  }: {
+    storyDocsNeedDocgen: boolean;
+    // Web Components return no story docs at all when docgen fails.
+    noStoryDocsWithoutDocgen?: boolean;
+  }) => {
     file = { name: 'Button', docgen: 'ok' };
     const docgenProvider = vi.fn(async () => {
       if (file.docgen === 'throws') {
@@ -507,6 +514,9 @@ describe('show-story, read from the registered services', () => {
           await getRegisteredService('core/docgen', { internal: true })
             .queries.docgen.loaded({ id: 'button' })
             .catch(() => (snippet = undefined));
+          if (snippet === undefined && noStoryDocsWithoutDocgen) {
+            return undefined;
+          }
         }
         return {
           id: 'button',
@@ -555,6 +565,18 @@ describe('show-story, read from the registered services', () => {
 
     expect(story.ok).toBe(true);
     expect(story.markdown).toContain('No code snippet was extracted for this story.');
+  });
+
+  it('fails with the docgen error, as on next, when Web Components story docs could not load docgen', async () => {
+    const { docgenProvider, show } = setup({
+      storyDocsNeedDocgen: true,
+      noStoryDocsWithoutDocgen: true,
+    });
+    file.docgen = 'throws';
+
+    await expect(show()).rejects.toThrow('the analyzer crashed');
+    // Once inside the story docs, once more when the component is resolved without them.
+    expect(docgenProvider).toHaveBeenCalledTimes(2);
   });
 
   it.each([false, true])(
