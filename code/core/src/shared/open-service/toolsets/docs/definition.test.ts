@@ -365,6 +365,30 @@ describe('docs.showStory', () => {
     );
   });
 
+  it('shows the story with the asked id when another story shares its name', async () => {
+    const twins = createDocsToolset({
+      docsAccess: {
+        ...docsAccess,
+        resolve: async () => ({
+          kind: 'component',
+          component: {
+            ...button,
+            stories: [
+              { id: 'button--first', name: 'Same', snippet: '<First />' },
+              { id: 'button--second', name: 'Same', snippet: '<Second />' },
+            ],
+          },
+        }),
+      },
+    });
+
+    const outcome = await twins.methods.showStory.handler({ storyId: 'button--second' }, mcpCtx);
+
+    expect(outcome.markdown).toContain('<Second />');
+    expect(outcome.markdown).not.toContain('<First />');
+    expect(outcome.data.story?.id).toBe('button--second');
+  });
+
   it('returns no entry for a standalone docs id, which has no stories', async () => {
     const outcome = await toolset.methods.showStory.handler(
       { componentId: 'guide--docs', storyName: 'Docs' },
