@@ -137,11 +137,7 @@ describe('toolset-backed MCP tools', () => {
             input: v.strictObject({}),
             title: 'Get changed stories metadata',
             description: 'changed',
-            handler: async (_input: unknown, ctx: { markdownOnly?: boolean }) => ({
-              ok: true,
-              data: { stories: [] },
-              markdown: ctx.markdownOnly ? 'no changes' : 'data was asked for',
-            }),
+            handler: async () => ({ ok: true, data: { stories: [] }, markdown: 'no changes' }),
           },
         },
       }) as any
@@ -155,20 +151,6 @@ describe('toolset-backed MCP tools', () => {
 
     expect(result.content).toEqual([{ type: 'text', text: 'no changes' }]);
     expect(result.structuredContent).toBeUndefined();
-  });
-
-  it('tells a method with an output schema that its data is read', async () => {
-    registerStubStoriesToolset({
-      handler: async (_input, ctx) => ({
-        ok: true,
-        data: { stories: [] },
-        markdown: String(ctx.markdownOnly),
-      }),
-    });
-
-    const result = await callToolsetMethod(makeServer(), previewOptions, { id: 'button--primary' });
-
-    expect(result.content).toEqual([{ type: 'text', text: 'undefined' }]);
   });
 
   it('runs the handler once, so a method with side effects cannot double-publish', async () => {

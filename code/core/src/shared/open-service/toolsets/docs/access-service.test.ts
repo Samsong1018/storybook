@@ -493,42 +493,24 @@ describe('a story, read from the registered services', () => {
     return { docs, docgenProvider };
   };
 
-  const markdown =
-    "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```";
-  const markdownOnly: ToolsetCtx = { ...ctx, markdownOnly: true };
-
-  it('extracts basic docgen for a caller that reads only the Markdown', async () => {
-    const { docs, docgenProvider } = setup();
-
-    const story = await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
-
-    expect(story.markdown).toBe(markdown);
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
-  });
-
-  it('extracts full docgen for a caller that reads the data, such as `--json`', async () => {
+  it('extracts the docgen of its component at basic detail only', async () => {
     const { docs, docgenProvider } = setup();
 
     const story = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
-    expect(story.markdown).toBe(markdown);
-    expect(story.data.entry).toMatchObject({
-      component: { reactComponentMeta: { props: { label: {} } } },
-    });
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['full']);
+    expect(story.markdown).toBe(
+      "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
+    );
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
   });
 
-  it('gives the data the same whether or not basic docgen was extracted first', async () => {
-    // Each run starts from empty services, so only the earlier Markdown call differs between them.
-    const dataAfter = async (markdownCallFirst: boolean) => {
-      clearRegistry();
-      const { docs } = setup();
-      if (markdownCallFirst) {
-        await docs.methods.showStory.handler({ storyId: primary.id }, markdownOnly);
-      }
-      return (await docs.methods.showStory.handler({ storyId: primary.id }, ctx)).data;
-    };
+  it('shows the same Markdown once full docgen of its component is stored', async () => {
+    const { docs } = setup();
+    const before = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
-    expect(await dataAfter(true)).toEqual(await dataAfter(false));
+    await docs.methods.show.handler({ id: 'button' }, ctx);
+    const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+
+    expect(after.markdown).toBe(before.markdown);
   });
 });

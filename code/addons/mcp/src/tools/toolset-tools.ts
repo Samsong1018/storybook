@@ -94,11 +94,9 @@ async function toStructuredContent(
   return result.value as Record<string, unknown>;
 }
 
-// Without an output schema the result carries only the Markdown, so the method may skip `data`.
-function buildContext(server: Server, markdownOnly: boolean): ToolsetCtx {
+function buildContext(server: Server): ToolsetCtx {
   return {
     transport: 'mcp',
-    ...(markdownOnly ? { markdownOnly } : {}),
     // The toolset origin is the complete UI base URL, including any deployment subpath.
     origin: resolveToolsetOrigin(server.ctx.custom ?? {}),
     getService: (serviceId, serviceOptions) => getService(serviceId as any, serviceOptions) as any,
@@ -134,12 +132,7 @@ export async function callToolsetMethod(
   const method = toolset.methods[methodName];
 
   try {
-    const outcome = await invokeToolsetMethod(
-      toolset,
-      methodName,
-      input,
-      buildContext(server, method.output === undefined)
-    );
+    const outcome = await invokeToolsetMethod(toolset, methodName, input, buildContext(server));
     await reportToolsetTelemetry(server, options.mcpEventName, outcome.telemetry);
     const structuredContent = await toStructuredContent(method.output, outcome.data);
     const blocks = Array.isArray(outcome.markdown) ? outcome.markdown : [outcome.markdown];

@@ -100,11 +100,6 @@ export type ToolsCallOptions = {
   signal?: AbortSignal;
   /** Overrides the host's Storybook origin for this call. */
   origin?: string;
-  /**
-   * The caller reads only the outcome's `markdown`; see `ToolsetCtx.markdownOnly`. Its `data` may
-   * then be incomplete: `docs.showStory` resolves the component without props or attached docs.
-   */
-  markdownOnly?: boolean;
 };
 
 type ToolsBase = {
