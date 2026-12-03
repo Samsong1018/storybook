@@ -115,6 +115,8 @@ function serviceToolset() {
       queries: {
         docgenForAllComponents: { loaded: async () => ({ button: docgenPayload }) },
         docgen: {
+          // Nothing is stored before a load, as in a fresh dev server.
+          get: () => undefined,
           loaded: async ({ id }: { id: string }) => (id === 'button' ? docgenPayload : undefined),
         },
       },
@@ -298,7 +300,7 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
         },
         queries: {
           docgenForAllComponents: { loaded: async () => ({}) },
-          docgen: { loaded: async () => undefined },
+          docgen: { get: () => undefined, loaded: async () => undefined },
         },
       },
       'core/story-docs': {
