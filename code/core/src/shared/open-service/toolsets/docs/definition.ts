@@ -178,13 +178,16 @@ function selectStory(
       ? stories.find((candidate) => candidate.id === storyId)
       : stories.find((candidate) => candidate.name === storyName);
   if (!story) {
-    return { component, availableStories: stories.map(({ id, name }) => ({ id, name })) };
+    return {
+      component,
+      availableStories: stories.map(({ id, name }) => ({ ...(id ? { id } : {}), name })),
+    };
   }
   const { description, snippet } = story;
   return {
     component,
     story: {
-      id: story.id,
+      ...(story.id ? { id: story.id } : {}),
       name: story.name,
       ...(description ? { description } : {}),
       ...(snippet ? { snippet } : {}),
@@ -681,12 +684,9 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
             resolveShowStory(data).kind === 'component-missing'
           ) {
             const elsewhere = await resolveInOtherSource(resolveId, storybookId, resolveStoryEntry);
-            if (elsewhere) {
-              data = {
-                ...data,
-                resolvedStorybookId: elsewhere.resolvedStorybookId,
-                ...selectStory(elsewhere.entry, request),
-              };
+            const found = selectStory(elsewhere?.entry, request);
+            if (found.component) {
+              data = { ...data, resolvedStorybookId: elsewhere!.resolvedStorybookId, ...found };
             }
           }
 

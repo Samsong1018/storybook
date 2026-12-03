@@ -525,5 +525,29 @@ export function createProviderDocsAccess({
 
       return undefined;
     },
+
+    // A story lookup follows only the stories `$ref`, which carries the import and the snippets, so
+    // it fetches no docgen or MDX file.
+    async resolveStories(id): Promise<ResolvedDocsEntry | undefined> {
+      if (resolveEntry && !source?.url) {
+        return resolveEntry(id, source);
+      }
+      const { componentManifest } = await fetchManifests(request(), manifestProvider, source);
+      const components = componentManifest.components as Record<string, ComponentManifestEntry>;
+      if (!Object.hasOwn(components, id)) {
+        return undefined;
+      }
+      const {
+        docgen: _docgen,
+        docs: _docs,
+        ...entry
+      } = components[id] as ComponentManifestEntry & {
+        docgen?: unknown;
+      };
+      return {
+        kind: 'component',
+        component: await resolveComponentEntry(entry, request(), manifestProvider, source),
+      };
+    },
   };
 }

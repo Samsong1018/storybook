@@ -481,6 +481,35 @@ describe('docs.showStory for a component the requested source does not have', ()
     expect(other.resolve).not.toHaveBeenCalled();
   });
 
+  it('returns the story, and the source it came from, in data', async () => {
+    const outcome = await composed(docsAccess).methods.showStory.handler(
+      { storyId: 'button--primary', storybookId: 'local' },
+      cliCtx
+    );
+
+    expect(outcome.data).toEqual({
+      storyId: 'button--primary',
+      storybookId: 'local',
+      resolvedStorybookId: 'ds1',
+      component: { id: 'button', name: 'Button', import: "import { Button } from './Button'" },
+      story: { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+    });
+  });
+
+  it('names no other source for a docs id another source has', async () => {
+    const outcome = await composed(docsAccess).methods.showStory.handler(
+      { componentId: 'guide--docs', storyName: 'Docs', storybookId: 'local' },
+      cliCtx
+    );
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.data).toEqual({
+      componentId: 'guide--docs',
+      storyName: 'Docs',
+      storybookId: 'local',
+    });
+  });
+
   it('names the source to pass in MCP words', async () => {
     const outcome = await composed(docsAccess).methods.showStory.handler(
       { storyId: 'button--primary', storybookId: 'local' },

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDocsToolset } from './definition.ts';
 import {
+  createProviderDocsAccess,
   fetchManifests as getManifests,
   parseManifestRef,
   resolveComponentEntry,
@@ -956,6 +958,33 @@ describe('resolveComponentEntry (split/ref format)', () => {
       './services/core/story-docs/button.json',
       undefined
     );
+  });
+
+  it('answers a story lookup from the stories ref alone, fetching no docgen or MDX file', async () => {
+    const manifestProvider = vi.fn(async (request: Request | undefined, path: string) =>
+      path === './manifests/components.json'
+        ? JSON.stringify({ v: 1, components: { button: indexEntry } })
+        : provider(request, path)
+    );
+    const docs = createDocsToolset({ docsAccess: createProviderDocsAccess({ manifestProvider }) });
+
+    const outcome = await docs.methods.showStory.handler(
+      { storyId: 'button--primary' },
+      { transport: 'cli', getService: () => ({}) as never }
+    );
+
+    expect(outcome.markdown).toBe(
+      "# Button - Primary\n\n```\nimport { Button } from './Button'\n\n<Button />\n```"
+    );
+    expect(outcome.data).toEqual({
+      storyId: 'button--primary',
+      component: { id: 'button', name: 'Button', import: "import { Button } from './Button'" },
+      story: { id: 'button--primary', name: 'Primary', snippet: '<Button />' },
+    });
+    const paths = manifestProvider.mock.calls.map(([, path]) => path);
+    expect(paths).toContain('./services/core/story-docs/button.json');
+    expect(paths).not.toContain('./services/core/docgen/button.json');
+    expect(paths).not.toContain('./services/addon-docs/mdx/button.json');
   });
 
   it('resolveDoc follows a standalone doc mdx ref', async () => {
