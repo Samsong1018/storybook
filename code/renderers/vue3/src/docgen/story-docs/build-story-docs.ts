@@ -238,11 +238,11 @@ function createImportStatement(
 }
 
 /**
- * Stored docgen for the component, extracted on demand only when nothing is stored yet.
+ * Docgen for the component, loaded so that it joins or refreshes an extraction instead of reading a
+ * payload stored before the component was edited, as the Angular and Web Components providers do.
  */
 async function readStoredDocgen(id: string): Promise<DocgenPayload | undefined> {
-  const docgen = getService<DocgenService>('core/docgen', { internal: true });
-  return docgen.queries.docgen.get({ id }) ?? docgen.queries.docgen.loaded({ id });
+  return getService<DocgenService>('core/docgen', { internal: true }).queries.docgen.loaded({ id });
 }
 
 /**

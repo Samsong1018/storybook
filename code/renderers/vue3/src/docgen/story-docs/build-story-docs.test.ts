@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { getService } from 'storybook/internal/core-server';
 import { SourceEditor } from 'storybook/internal/csf-tools';
 import {
   type SnippetTemplate,
@@ -24,6 +25,7 @@ import { buildStoryDocsPayload } from './build-story-docs.ts';
 import { expectTemplatesStripToSnippets } from './story-template.test-helpers.ts';
 
 vi.mock('node:fs/promises', { spy: true });
+vi.mock('storybook/internal/core-server', { spy: true });
 
 const STORY_PATH = '/stories/MyButton.stories.ts';
 const STORY_ID = 'example-mybutton--primary';
@@ -640,3 +642,30 @@ function renderSnippet(code: string) {
     })
   );
 }
+
+describe('docgen read from the docgen service', () => {
+  it('loads docgen on every build, so an edited component is not read from the stored payload', async () => {
+    vol.fromJSON({
+      [STORY_PATH]: `import MyButton from './MyButton.vue';
+export default { component: MyButton, title: 'Example/MyButton' };
+export const Primary = { args: { label: 'Hi' } };
+`,
+    });
+    const withImport = (source: string): DocgenPayload => ({
+      ...docgen('mybutton'),
+      jsDocTags: { import: [`import { MyButton } from '${source}'`] },
+    });
+    // The payload stored before the component was edited, and the one extracted from it now.
+    const queries = {
+      docgen: {
+        get: () => withImport('pkg-before-edit'),
+        loaded: async () => withImport('pkg-after-edit'),
+      },
+    };
+    vi.mocked(getService).mockReturnValue({ queries } as never);
+
+    const payload = await buildStoryDocsPayload({ entry: ENTRY });
+
+    expect(payload?.stories[STORY_ID]?.snippet).toContain('pkg-after-edit');
+  });
+});
