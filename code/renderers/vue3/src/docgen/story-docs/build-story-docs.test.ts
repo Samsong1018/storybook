@@ -662,7 +662,7 @@ export const Primary = { args: { label: 'Hi' } };
         loaded: async () => withImport('pkg-after-edit'),
       },
     };
-    vi.mocked(getService).mockReturnValue({ queries } as never);
+    vi.mocked(getService).mockReturnValueOnce({ queries } as never);
 
     const payload = await buildStoryDocsPayload({ entry: ENTRY });
 

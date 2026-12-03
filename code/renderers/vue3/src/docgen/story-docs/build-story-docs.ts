@@ -158,7 +158,7 @@ export async function buildStoryDocsPayload(
   const id = getComponentIdFromEntry(input.entry);
   let docgenPayload: DocgenPayload | undefined;
   try {
-    docgenPayload = await (context.readDocgen ?? readStoredDocgen)(id);
+    docgenPayload = await (context.readDocgen ?? loadDocgen)(id);
   } catch {
     // Docgen is optional here: without it the payload is still built, just without snippets.
   }
@@ -241,7 +241,7 @@ function createImportStatement(
  * Docgen for the component, loaded so that it joins or refreshes an extraction instead of reading a
  * payload stored before the component was edited, as the Angular and Web Components providers do.
  */
-async function readStoredDocgen(id: string): Promise<DocgenPayload | undefined> {
+async function loadDocgen(id: string): Promise<DocgenPayload | undefined> {
   return getService<DocgenService>('core/docgen', { internal: true }).queries.docgen.loaded({ id });
 }
 
