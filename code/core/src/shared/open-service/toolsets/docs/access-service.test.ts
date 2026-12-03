@@ -9,7 +9,6 @@ import {
 import { Tag } from '../../../constants/tags.ts';
 import { clearRegistry, getService as getRegisteredService } from '../../server.ts';
 import { registerDocgenService, toManifestIndex } from '../../services/docgen/server.ts';
-import type { DocgenDetail } from '../../services/docgen/types.ts';
 import { registerStoryDocsService } from '../../services/story-docs/server.ts';
 import type { ToolsetCtx, ToolsetGetService } from '../../toolset-definition.ts';
 import { createLocalDocsAccess } from './access-local.ts';
@@ -125,7 +124,7 @@ const services: Record<string, unknown> = {
     },
     queries: {
       docgenForAllComponents: { loaded: docgenForAllComponents },
-      docgen: { loaded: docgen, get: () => undefined },
+      docgen: { loaded: docgen },
     },
   },
   'core/story-docs': { queries: { storyDocs: { loaded: storyDocs } } },
@@ -340,13 +339,28 @@ describe('createServiceDocsAccess resolve', () => {
     expect(mdxForAllComponents).not.toHaveBeenCalled();
   });
 
-  it('resolves a component at basic detail without its attached MDX', async () => {
-    const entry = await createAccess().resolve('alpha', { detail: 'basic' });
+  it('resolves the stories of a component without its docgen or attached MDX', async () => {
+    const entry = await createAccess().resolveStories!('alpha');
 
-    expect(entry).toMatchObject({ kind: 'component', component: { id: 'alpha', name: 'Alpha' } });
-    expect(entry?.kind === 'component' && entry.component.docs).toBeUndefined();
-    expect(docgen).toHaveBeenCalledWith({ id: 'alpha', detail: 'basic' });
+    expect(entry).toEqual({
+      kind: 'component',
+      component: {
+        id: 'alpha',
+        name: 'Alpha',
+        import: "import { Alpha } from './alpha'",
+        stories: [
+          { id: 'alpha--primary', name: 'Primary', snippet: '<Alpha />' },
+          { id: 'alpha--secondary', name: 'Secondary' },
+        ],
+      },
+    });
+    expect(docgen).not.toHaveBeenCalled();
     expect(mdxForComponent).not.toHaveBeenCalled();
+  });
+
+  it('resolves no stories for a standalone doc or an unknown id', async () => {
+    await expect(createAccess().resolveStories!('guide--docs')).resolves.toBeUndefined();
+    await expect(createAccess().resolveStories!('nope')).resolves.toBeUndefined();
   });
 
   it('resolves a component whose payloads are absent, falling back to the id', async () => {
@@ -454,134 +468,109 @@ describe('a story without the manifest tag, read from the registered services', 
   });
 });
 
-describe('a story, read from the registered services', () => {
-  const primary = { id: 'button--primary', name: 'Primary', snippet: '<Button />' };
-  const index: StoryIndex = {
-    v: 5,
-    entries: {
-      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
-    },
+// `show-story` through the real docgen and story-docs services. React and Svelte build story docs
+// from source; Web Components, Vue 3 and Angular load full docgen inside their story docs.
+describe('show-story, read from the registered services', () => {
+  const entry: StoryIndexEntry = {
+    ...storyEntry('button--primary', 'Primary', [Tag.MANIFEST]),
+    title: 'Button',
   };
+  const index: StoryIndex = { v: 5, entries: { [entry.id]: entry } };
+  const getIndex = async () => index;
   const ctx: ToolsetCtx = { transport: 'cli', getService: () => ({}) as never };
+  // The component file on disk, which every extraction reads anew.
+  let file: { name: string; docgen: 'ok' | 'error' | 'throws' };
 
   afterEach(() => clearRegistry());
 
-  const setup = () => {
-    const getIndex = async () => index;
-    const docgenProvider = vi.fn(async ({ detail }: { detail?: DocgenDetail }) => ({
-      id: 'button',
-      name: 'Button',
-      path: './button.tsx',
-      description: 'A button',
-      jsDocTags: {},
-      ...(detail === 'basic' ? {} : { reactComponentMeta: { props: { label: {} } } }),
-    }));
-    registerDocgenService({ getIndex, docgenProvider });
-    registerStoryDocsService({
-      getIndex,
-      storyDocsProvider: async () => ({
-        id: 'button',
-        name: 'Button',
-        path: './button.stories.tsx',
-        import: "import { Button } from './button'",
-        stories: { [primary.id]: primary },
-      }),
-    });
-    const docs = createDocsToolset({
-      docsAccess: createLocalDocsAccess({ getManifests: async () => ({}) }),
-    });
-    return { docs, docgenProvider };
-  };
-
-  it('extracts the docgen of its component at basic detail only', async () => {
-    const { docs, docgenProvider } = setup();
-
-    const story = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
-
-    expect(story.markdown).toBe(
-      "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
-    );
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
-    expect(story.data.entry).toMatchObject({ kind: 'component' });
-    expect(story.data.entry).not.toHaveProperty('component.detail');
-    expect(story.data.entry).not.toHaveProperty('component.reactComponentMeta');
-  });
-
-  it('shows the same Markdown once `docs show` has extracted full docgen', async () => {
-    const { docs, docgenProvider } = setup();
-    const before = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
-
-    await docs.methods.show.handler({ id: 'button' }, ctx);
-    const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
-
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic', 'full']);
-    expect(after.markdown).toBe(before.markdown);
-  });
-});
-
-// Web Components, Vue and Angular build story snippets from full docgen.
-describe('a story whose story docs need full docgen, read from the registered services', () => {
-  const primary = { id: 'button--primary', name: 'Primary', snippet: '<my-button></my-button>' };
-  const index: StoryIndex = {
-    v: 5,
-    entries: {
-      [primary.id]: { ...storyEntry(primary.id, 'Primary', [Tag.MANIFEST]), title: 'Button' },
-    },
-  };
-  const ctx: ToolsetCtx = { transport: 'cli', getService: () => ({}) as never };
-
-  afterEach(() => clearRegistry());
-
-  const setup = () => {
-    const getIndex = async () => index;
-    // Full detail takes longer, so a basic run started alongside it finishes first.
-    const docgenProvider = vi.fn(async ({ detail }: { detail?: DocgenDetail }) => {
-      await new Promise((resolve) => setTimeout(resolve, detail === 'basic' ? 0 : 10));
+  const setup = ({ storyDocsNeedDocgen }: { storyDocsNeedDocgen: boolean }) => {
+    file = { name: 'Button', docgen: 'ok' };
+    const docgenProvider = vi.fn(async () => {
+      if (file.docgen === 'throws') {
+        throw new Error('the analyzer crashed');
+      }
       return {
         id: 'button',
-        name: 'Button',
-        path: './button.ts',
+        name: file.name,
+        path: './button.tsx',
         jsDocTags: {},
-        ...(detail === 'basic' ? {} : { apiDescription: '## Props' }),
+        ...(file.docgen === 'error' ? { error: { name: 'Failed', message: 'no props' } } : {}),
       };
     });
     registerDocgenService({ getIndex, docgenProvider });
     registerStoryDocsService({
       getIndex,
       storyDocsProvider: async () => {
-        // Reaches docgen after a basic run started alongside would have finished.
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        await getRegisteredService('core/docgen', { internal: true }).queries.docgen.loaded({
-          id: 'button',
-        });
+        let snippet: string | undefined = `<${file.name} />`;
+        if (storyDocsNeedDocgen) {
+          // As the Web Components, Vue 3 and Angular providers do: no snippet without docgen.
+          await getRegisteredService('core/docgen', { internal: true })
+            .queries.docgen.loaded({ id: 'button' })
+            .catch(() => (snippet = undefined));
+        }
         return {
           id: 'button',
-          name: 'Button',
-          path: './button.stories.ts',
-          stories: { [primary.id]: primary },
+          name: file.name,
+          path: './button.stories.tsx',
+          import: `import { ${file.name} } from './button'`,
+          stories: { [entry.id]: { id: entry.id, name: 'Primary', snippet } },
         };
       },
     });
     const docs = createDocsToolset({
       docsAccess: createLocalDocsAccess({ getManifests: async () => ({}) }),
     });
-    return { docs, docgenProvider };
+    const show = () => docs.methods.showStory.handler({ storyId: entry.id }, ctx);
+    return { docs, docgenProvider, show };
   };
 
-  it('extracts docgen once, as the story docs ask for it', async () => {
-    const { docs, docgenProvider } = setup();
+  it('asks for no docgen when the story docs need none (React, Svelte)', async () => {
+    const { docgenProvider, show } = setup({ storyDocsNeedDocgen: false });
 
-    await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+    const story = await show();
 
-    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['full']);
+    expect(story.markdown).toBe(
+      "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
+    );
+    expect(docgenProvider).not.toHaveBeenCalled();
   });
 
-  it('gives the same data on every call', async () => {
-    const { docs } = setup();
+  it.each(['ok', 'error', 'throws'] as const)(
+    'extracts docgen once, inside the story docs, when docgen is %s (Web Components, Vue 3, Angular)',
+    async (docgen) => {
+      const { docgenProvider, show } = setup({ storyDocsNeedDocgen: true });
+      file.docgen = docgen;
 
-    const first = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
-    const second = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
+      await show();
 
-    expect(second.data).toEqual(first.data);
+      expect(docgenProvider).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('answers with the story when the story docs could not load docgen', async () => {
+    const { show } = setup({ storyDocsNeedDocgen: true });
+    file.docgen = 'throws';
+
+    const story = await show();
+
+    expect(story.ok).toBe(true);
+    expect(story.markdown).toContain('No code snippet was extracted for this story.');
   });
+
+  it.each([false, true])(
+    'shows the component as the files are now, after an edit (docs show first: %s)',
+    async (docsShowFirst) => {
+      const { docs, show } = setup({ storyDocsNeedDocgen: false });
+      await show();
+      if (docsShowFirst) {
+        await docs.methods.show.handler({ id: 'button' }, ctx);
+      }
+
+      file.name = 'NewButton';
+      const story = await show();
+
+      expect(story.markdown).toContain('# NewButton - Primary');
+      expect(story.markdown).toContain('<NewButton />');
+    }
+  );
 });

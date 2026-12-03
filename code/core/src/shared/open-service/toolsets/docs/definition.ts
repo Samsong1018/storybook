@@ -4,8 +4,8 @@ import { defineToolset, type ToolsetCtx, type ToolsetOutcome } from '../../tools
 import { getToolName, type ToolsetMethodId } from '../../toolset-names.ts';
 import {
   listEntryNames,
+  resolveStories,
   type DocsAccess,
-  type ResolveOptions,
   type ResolvedDocsEntry,
 } from './access.ts';
 import {
@@ -143,9 +143,6 @@ type ShowStoryResolution =
 function isShowStorySelector({ storyId, componentId, storyName }: DocsShowStoryOutput): boolean {
   return storyId !== undefined || (componentId !== undefined && storyName !== undefined);
 }
-
-// A story shows no props or MDX, so its component needs no type checker; `docs show` has the props.
-const STORY_RESOLVE_OPTIONS: ResolveOptions = { detail: 'basic' };
 
 /**
  * The component id a story id starts with (`button--primary` → `button`). Only a routing hint for
@@ -368,10 +365,10 @@ async function readEntries({
 async function resolveFromSource(
   access: DocsAccess,
   id: string,
-  options?: ResolveOptions
+  lookup: typeof resolveStories = (source, entryId) => source.resolve(entryId)
 ): Promise<Pick<DocsShowOutput, 'entry' | 'notice'>> {
   try {
-    return { entry: await access.resolve(id, options) };
+    return { entry: await lookup(access, id) };
   } catch (error) {
     if (error instanceof RequiresOwnMcpError) {
       return { notice: error.message };
@@ -480,13 +477,13 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
   const resolveInOtherSource = async (
     id: string,
     requestedStorybookId: string | undefined,
-    options?: ResolveOptions
+    lookup: typeof resolveStories = (access, entryId) => access.resolve(entryId)
   ): Promise<Pick<DocsShowOutput, 'entry' | 'resolvedStorybookId'> | undefined> => {
     const others = sourceAccesses.filter((source) => source.storybookId !== requestedStorybookId);
     const lookups = await Promise.all(
       others.map(async (source) => ({
         source,
-        entry: await source.access.resolve(id, options).catch(() => undefined),
+        entry: await lookup(source.access, id).catch(() => undefined),
       }))
     );
 
@@ -633,7 +630,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
             selected.access && resolveId !== undefined
               ? {
                   ...request,
-                  ...(await resolveFromSource(selected.access, resolveId, STORY_RESOLVE_OPTIONS)),
+                  ...(await resolveFromSource(selected.access, resolveId, resolveStories)),
                 }
               : { ...request, sourceError: selected.sourceError };
           if (
@@ -643,7 +640,7 @@ export function createDocsToolset(options: CreateDocsToolsetOptions) {
           ) {
             data = {
               ...data,
-              ...(await resolveInOtherSource(resolveId, storybookId, STORY_RESOLVE_OPTIONS)),
+              ...(await resolveInOtherSource(resolveId, storybookId, resolveStories)),
             };
           }
 

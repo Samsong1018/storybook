@@ -376,10 +376,14 @@ describe('docs tools render the same text in dev and from a built Storybook', ()
       const render = async (toolset: ReturnType<typeof createDocsToolset>) =>
         (await toolset.methods.showStory.handler(input, ctx)).markdown;
 
-      const dev = await render(devToolset());
+      const dev = String(await render(devToolset()));
+      const built = String(await render(staticToolset()));
 
       expect(dev).toContain(`Story ID: ${componentId}--default`);
-      expect(await render(staticToolset())).toBe(dev);
+      // Without docgen, dev names the component by its story docs and a built Storybook by its id.
+      expect(dev.split('\n')[0]).toBe('# Billboard - Default');
+      expect(built.split('\n')[0]).toBe(`# ${componentId} - Default`);
+      expect(built.split('\n').slice(1)).toEqual(dev.split('\n').slice(1));
     }
   );
 

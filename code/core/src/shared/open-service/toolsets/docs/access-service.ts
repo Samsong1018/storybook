@@ -17,7 +17,6 @@ import {
 } from '../../../../server-errors.ts';
 import { readComponent } from '../../services/component-state-key.ts';
 import type { DocgenService, ManifestIndex } from '../../services/docgen/definition.ts';
-import type { DocgenDetail } from '../../services/docgen/types.ts';
 import type { StoryDocsService } from '../../services/story-docs/definition.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { toShallowManifests, type DocsAccess, type ResolvedDocsEntry } from './access.ts';
@@ -131,48 +130,26 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
     return docs;
   }
 
-  async function resolveComponent(
-    { id, attachedDocIds }: ManifestIndex['components'][number],
-    detail: DocgenDetail
-  ): Promise<ResolvedDocsEntry> {
+  async function resolveComponent({
+    id,
+    attachedDocIds,
+  }: ManifestIndex['components'][number]): Promise<ResolvedDocsEntry> {
     const mdx = getMdx();
-    const docgenQuery = getDocgen().queries.docgen;
-    const loadStoryDocs = () =>
+    const [docgenPayload, storyDocsPayload] = await Promise.all([
+      loadOptionalComponentPayload(getDocgen().queries.docgen.loaded({ id })),
       loadOptionalComponentPayload(
         getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
-      );
-    // Web Components, Vue and Angular build story docs from full docgen, which a running basic
-    // extraction does not cover. So at basic detail the story docs come first, and the full payload
-    // they just loaded is read instead of extracted again. Anything else is loaded, so a failed or
-    // refreshing payload is extracted again as before.
-    const loadAtBasicDetail = async () => {
-      const storyDocs = await loadStoryDocs();
-      const stored = docgenQuery.get({ id });
-      return [
-        stored && !stored.error
-          ? stored
-          : await loadOptionalComponentPayload(docgenQuery.loaded({ id, detail: 'basic' })),
-        storyDocs,
-      ] as const;
-    };
-    const [docgenPayload, storyDocsPayload] =
-      detail === 'basic'
-        ? await loadAtBasicDetail()
-        : await Promise.all([
-            loadOptionalComponentPayload(docgenQuery.loaded({ id })),
-            loadStoryDocs(),
-          ]);
+      ),
+    ]);
 
     const mdxPayload =
-      detail === 'full' && attachedDocIds.length > 0 && mdx
+      attachedDocIds.length > 0 && mdx
         ? await loadOptionalComponentPayload(mdx.queries.mdxForComponent.loaded({ id }))
         : undefined;
     const docs = selectAttachedDocs(attachedDocIds, mdxPayload);
-    // `detail` marks how the service stored the payload; it is not part of the component.
-    const { detail: _stored, ...docgen } = docgenPayload ?? {};
 
     const core: CoreDocgenComponent = {
-      ...docgen,
+      ...docgenPayload,
       id,
       name: docgenPayload?.name ?? id,
       ...(storyDocsPayload?.stories ? { stories: storyDocsPayload.stories } : {}),
@@ -216,14 +193,33 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
       ];
     },
 
-    async resolve(id, { detail = 'full' } = {}) {
+    async resolve(id) {
       const manifestIndex = await getManifestIndex();
 
       if (manifestIndex.docs.some((doc) => doc.id === id)) {
         return resolveStandaloneDoc(id);
       }
       const component = manifestIndex.components.find((entry) => entry.id === id);
-      return component ? resolveComponent(component, detail) : undefined;
+      return component ? resolveComponent(component) : undefined;
+    },
+
+    // The story docs carry the component's name and import, so a story lookup asks the docgen
+    // service nothing. The renderers whose snippets need docgen load it inside the story docs.
+    async resolveStories(id) {
+      const manifestIndex = await getManifestIndex();
+      if (!manifestIndex.components.some((entry) => entry.id === id)) {
+        return undefined;
+      }
+      const storyDocs = await loadOptionalComponentPayload(
+        getStoryDocs().queries.storyDocs.loaded({ id, scope: 'manifest' })
+      );
+      const core: CoreDocgenComponent = {
+        id,
+        name: storyDocs?.name ?? id,
+        ...(storyDocs?.stories ? { stories: storyDocs.stories } : {}),
+        ...(storyDocs?.import ? { import: storyDocs.import } : {}),
+      };
+      return { kind: 'component', component: adaptCoreComponent(core) };
     },
   };
 }

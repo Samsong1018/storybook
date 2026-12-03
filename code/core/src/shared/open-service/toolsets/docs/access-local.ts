@@ -18,7 +18,7 @@ import { getRegisteredServices, getService } from '../../service-registry.ts';
 import type { ToolsetGetService } from '../../toolset-definition.ts';
 import { createManifestDocsAccess, type RawManifests } from './access-manifest.ts';
 import { createServiceDocsAccess } from './access-service.ts';
-import { listEntryNames, type DocsAccess } from './access.ts';
+import { listEntryNames, resolveStories, type DocsAccess } from './access.ts';
 
 export type LocalDocsAccessOptions = {
   /** Reads the live inline manifests, e.g. core-server's `loadManifests`. */
@@ -39,7 +39,8 @@ export function createLocalDocsAccess({ getManifests }: LocalDocsAccessOptions):
 
   return {
     list: (options) => pick().list(options),
-    resolve: (id, options) => pick().resolve(id, options),
+    resolve: (id) => pick().resolve(id),
+    resolveStories: (id) => resolveStories(pick(), id),
     listNames: () => listEntryNames(pick()),
   };
 }
