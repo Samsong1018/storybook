@@ -502,15 +502,23 @@ describe('a story, read from the registered services', () => {
       "# Button - Primary\n\n```\nimport { Button } from './button'\n\n<Button />\n```"
     );
     expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual(['basic']);
+    expect(story.data.entry).toMatchObject({ kind: 'component' });
+    expect(story.data.entry).not.toHaveProperty('component.detail');
+    expect(story.data.entry).not.toHaveProperty('component.reactComponentMeta');
   });
 
-  it('shows the same Markdown once full docgen of its component is stored', async () => {
-    const { docs } = setup();
+  it('shows the same Markdown once `docs show` has extracted full docgen', async () => {
+    const { docs, docgenProvider } = setup();
     const before = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
     await docs.methods.show.handler({ id: 'button' }, ctx);
     const after = await docs.methods.showStory.handler({ storyId: primary.id }, ctx);
 
+    expect(docgenProvider.mock.calls.map(([input]) => input.detail)).toEqual([
+      'basic',
+      'full',
+      'basic',
+    ]);
     expect(after.markdown).toBe(before.markdown);
   });
 });

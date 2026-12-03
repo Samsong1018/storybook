@@ -150,9 +150,11 @@ export function createServiceDocsAccess({ getService }: ServiceDocsAccessOptions
         ? await loadOptionalComponentPayload(mdx.queries.mdxForComponent.loaded({ id }))
         : undefined;
     const docs = selectAttachedDocs(attachedDocIds, mdxPayload);
+    // `detail` marks how the service stored the payload; it is not part of the component.
+    const { detail: _stored, ...docgen } = docgenPayload ?? {};
 
     const core: CoreDocgenComponent = {
-      ...docgenPayload,
+      ...docgen,
       id,
       name: docgenPayload?.name ?? id,
       ...(storyDocsPayload?.stories ? { stories: storyDocsPayload.stories } : {}),
