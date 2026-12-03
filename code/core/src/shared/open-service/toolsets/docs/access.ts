@@ -29,8 +29,8 @@ export type DocsAccess = {
   /** One component or standalone docs entry, fully assembled; undefined when the id is unknown. */
   resolve(id: string): Promise<ResolvedDocsEntry | undefined>;
   /**
-   * One component with what a story lookup prints: its name, import and stories, without its docgen.
-   * An access without it answers story lookups with `resolve`.
+   * One component with what a story lookup prints: its name, import and stories, without its docgen
+   * where the story docs carry them. An access without it answers story lookups with `resolve`.
    */
   resolveStories?(id: string): Promise<ResolvedDocsEntry | undefined>;
   /** The id and name of every listed entry, for an access that reads them more cheaply than `list`. */
@@ -40,7 +40,7 @@ export type DocsAccess = {
 export type EntryName = { id: string; name: string };
 
 /** The component entry a story lookup prints from. */
-export function resolveStories(access: DocsAccess, id: string) {
+export function resolveStoryEntry(access: DocsAccess, id: string) {
   return access.resolveStories ? access.resolveStories(id) : access.resolve(id);
 }
 
